@@ -78,10 +78,10 @@ const lightweightTokens = [
     { x: 740, y: 180, vx: 0, vy: 0, radius: 8, isGrounded: false, carried: false }
 ];
 
-// Game objects: Stone counterweights
+// Game objects: Stone counterweights (cracking hazards when levelConfig.crackingCounterweights is true)
 const stoneCounterweights = [
-    { x: 540, y: 284, width: 32, height: 36 },
-    { x: 800, y: 464, width: 36, height: 36 }
+    { x: 540, y: 284, baseX: 540, baseY: 284, width: 32, height: 36, vx: 0, vy: 0, state: "idle", timer: 2.0, crackLevel: 0 },
+    { x: 800, y: 464, baseX: 800, baseY: 464, width: 36, height: 36, vx: 0, vy: 0, state: "idle", timer: 3.5, crackLevel: 0 }
 ];
 
 // Environmental objects (jade lanterns)
@@ -113,13 +113,17 @@ const gameState = {
     isRunning: false,
     keys: {},
     jadeTabletsCollected: 0,
-    carriedToken: null
+    carriedToken: null,
+    stageOverwhelmed: false
 };
 
 // Input listeners
 window.addEventListener("keydown", (event) => {
     if (event.code === "KeyF" && !event.repeat) {
         handleTokenInteraction();
+    }
+    if (event.code === "KeyR" && !event.repeat) {
+        resetStage();
     }
     gameState.keys[event.code] = true;
 });
@@ -438,12 +442,79 @@ function updateTokens(dt) {
     }
 }
 
+/**
+ * Reset player, counterweights, and stage failure state.
+ */
+function resetStage() {
+    player.x = 120;
+    player.y = 456;
+    player.vx = 0;
+    player.vy = 0;
+    gameState.stageOverwhelmed = false;
+
+    for (const cw of stoneCounterweights) {
+        cw.x = cw.baseX;
+        cw.y = cw.baseY;
+        cw.vx = 0;
+        cw.vy = 0;
+        cw.state = "idle";
+        cw.timer = 2.5;
+        cw.crackLevel = 0;
+    }
+}
+
+/**
+ * Update cracking stone counterweights: movement patterns, warnings, and overwhelm failure.
+ * @param {number} dt - Clamped delta time in seconds.
+ */
+function updateCounterweights(dt) {
+    if (!levelConfig.crackingCounterweights) return;
+
+    for (const cw of stoneCounterweights) {
+        cw.timer -= dt;
+
+        if (cw.state === "idle" && cw.timer <= 0) {
+            cw.state = "warning";
+            cw.timer = 1.2;
+        } else if (cw.state === "warning" && cw.timer <= 0) {
+            cw.state = "moving";
+            cw.vy = 220;
+            cw.timer = 1.5;
+        } else if (cw.state === "moving") {
+            cw.y += cw.vy * dt;
+            if (cw.y + cw.height >= 500) {
+                cw.y = 500 - cw.height;
+                cw.vy = -120;
+                cw.crackLevel = Math.min(3, cw.crackLevel + 1);
+            } else if (cw.y <= cw.baseY) {
+                cw.y = cw.baseY;
+                cw.vy = 0;
+                cw.state = "idle";
+                cw.timer = 2.5;
+            }
+
+            if (rectsOverlap(player, cw)) {
+                gameState.stageOverwhelmed = true;
+            }
+        }
+    }
+
+    // Failure condition: counterweights crack and overwhelm the stage
+    const totalCracks = stoneCounterweights.reduce((sum, cw) => sum + cw.crackLevel, 0);
+    if (totalCracks >= stoneCounterweights.length * 3) {
+        gameState.stageOverwhelmed = true;
+    }
+}
+
 function update(deltaTime) {
     const dt = Math.min(deltaTime, 0.05);
+    if (gameState.stageOverwhelmed) return;
+
     gameState.elapsedTime += dt;
     updatePlayer(dt);
     updateBimetallicSystem(dt);
     updateTokens(dt);
+    updateCounterweights(dt);
 }
 
 /**
@@ -813,15 +884,33 @@ function renderLightweightTokens() {
 }
 
 /**
- * Draw stone counterweights.
+ * Draw stone counterweights with crack lines and warning glow.
  */
 function renderStoneCounterweights() {
     for (const cw of stoneCounterweights) {
+        if (cw.state === "warning") {
+            const pulse = 0.5 + 0.5 * Math.sin(gameState.elapsedTime * 16);
+            ctx.strokeStyle = `rgba(255, 84, 0, ${pulse})`;
+            ctx.lineWidth = 3;
+            ctx.strokeRect(cw.x - 4, cw.y - 4, cw.width + 8, cw.height + 8);
+        }
+
         ctx.fillStyle = GAME_CONFIG.stoneLight;
         ctx.fillRect(cw.x, cw.y, cw.width, cw.height);
-        ctx.strokeStyle = GAME_CONFIG.stoneDark;
+        ctx.strokeStyle = cw.crackLevel > 0 ? "#ef4444" : GAME_CONFIG.stoneDark;
         ctx.lineWidth = 2;
         ctx.strokeRect(cw.x, cw.y, cw.width, cw.height);
+
+        // Crack lines when damaged
+        if (cw.crackLevel > 0) {
+            ctx.strokeStyle = "#f97316";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(cw.x + 6, cw.y + 4);
+            ctx.lineTo(cw.x + cw.width / 2, cw.y + cw.height / 2);
+            ctx.lineTo(cw.x + cw.width - 6, cw.y + cw.height - 6);
+            ctx.stroke();
+        }
 
         // Top iron ring
         ctx.strokeStyle = "#94a3b8";
@@ -885,7 +974,22 @@ function renderHUD() {
         ctx.fillText("Carrying Token [F to Drop]", 392, 34);
     }
 
-    if (levelConfig.completed) {
+    if (gameState.stageOverwhelmed) {
+        ctx.fillStyle = "rgba(11, 19, 30, 0.9)";
+        ctx.fillRect(GAME_CONFIG.width / 2 - 220, GAME_CONFIG.height / 2 - 44, 440, 88);
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(GAME_CONFIG.width / 2 - 220, GAME_CONFIG.height / 2 - 44, 440, 88);
+
+        ctx.fillStyle = "#ef4444";
+        ctx.font = "bold 20px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Stage Overwhelmed by Counterweights!", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 - 10);
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "14px system-ui, sans-serif";
+        ctx.fillText("Press [R] to Restart Stage", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 + 20);
+    } else if (levelConfig.completed) {
         ctx.fillStyle = "rgba(11, 19, 30, 0.85)";
         ctx.fillRect(GAME_CONFIG.width / 2 - 200, 90, 400, 48);
         ctx.strokeStyle = GAME_CONFIG.circuitGlow;
