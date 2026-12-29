@@ -138,6 +138,9 @@ window.addEventListener("keydown", (event) => {
     if (event.code === "Digit2" && !event.repeat) {
         loadLevel(2);
     }
+    if (event.code === "Enter" && !event.repeat && levelConfig.number === 1 && levelConfig.completed) {
+        loadLevel(2);
+    }
     gameState.keys[event.code] = true;
 });
 
@@ -1085,6 +1088,18 @@ function renderHUD() {
         ctx.fillText("Carrying Token [F to Drop]", 392, 34);
     }
 
+    // Bottom-left compact controls hint
+    ctx.fillStyle = "rgba(11, 19, 30, 0.72)";
+    ctx.fillRect(16, GAME_CONFIG.height - 32, 470, 22);
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "11px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(
+        "Controls: [A/D] Move  |  [W/Space] Jump  |  [E/Q] Heat/Cool  |  [F] Token  |  [R] Reset",
+        24,
+        GAME_CONFIG.height - 21
+    );
+
     if (gameState.stageOverwhelmed) {
         ctx.fillStyle = "rgba(11, 19, 30, 0.9)";
         ctx.fillRect(GAME_CONFIG.width / 2 - 220, GAME_CONFIG.height / 2 - 44, 440, 88);
@@ -1101,16 +1116,28 @@ function renderHUD() {
         ctx.font = "14px system-ui, sans-serif";
         ctx.fillText("Press [R] to Restart Stage", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 + 20);
     } else if (levelConfig.completed) {
-        ctx.fillStyle = "rgba(11, 19, 30, 0.85)";
-        ctx.fillRect(GAME_CONFIG.width / 2 - 200, 90, 400, 48);
+        ctx.fillStyle = "rgba(11, 19, 30, 0.88)";
+        ctx.fillRect(GAME_CONFIG.width / 2 - 220, 90, 440, 56);
         ctx.strokeStyle = GAME_CONFIG.circuitGlow;
         ctx.lineWidth = 2;
-        ctx.strokeRect(GAME_CONFIG.width / 2 - 200, 90, 400, 48);
+        ctx.strokeRect(GAME_CONFIG.width / 2 - 220, 90, 440, 56);
 
         ctx.fillStyle = GAME_CONFIG.circuitGlow;
         ctx.font = "bold 16px system-ui, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("Two-Node Bimetallic Assembly Activated!", GAME_CONFIG.width / 2, 114);
+        const title =
+            levelConfig.number === 1
+                ? "Two-Node Bimetallic Assembly Activated!"
+                : "Imperial Terrace Finale Complete!";
+        ctx.fillText(title, GAME_CONFIG.width / 2, 110);
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "12px system-ui, sans-serif";
+        const sub =
+            levelConfig.number === 1
+                ? "Press [Enter] or [2] for Level 2"
+                : "All 3 Bimetallic Nodes Synchronized!";
+        ctx.fillText(sub, GAME_CONFIG.width / 2, 132);
     }
 }
 
