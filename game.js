@@ -50,11 +50,18 @@ const HEAT_CONFIG = {
     adjustRate: 45
 };
 
-// Game objects: Bimetallic thermal strips
+const levelConfig = {
+    number: 1,
+    name: "Imperial Terrace Gardens",
+    crackingCounterweights: false,
+    windGusts: false,
+    completed: false
+};
+
+// Game objects: Bimetallic thermal strips (Two-node bimetallic assembly for Level 1)
 const thermalStrips = [
-    { x: 262, y: 444, width: 40, height: 8, heat: 80, threshold: 70, bend: 0.8, linkedPlatformIndex: 1, linkedLatchIndex: 0 },
-    { x: 658, y: 444, width: 40, height: 8, heat: 80, threshold: 70, bend: 0.8, linkedPlatformIndex: 2, linkedLatchIndex: 1 },
-    { x: 440, y: 312, width: 40, height: 8, heat: 20, threshold: 75, bend: 0.2, linkedPlatformIndex: 3, linkedLatchIndex: null }
+    { x: 262, y: 444, width: 40, height: 8, heat: 30, threshold: 70, bend: 0.3, linkedPlatformIndex: 1, linkedLatchIndex: 0 },
+    { x: 658, y: 444, width: 40, height: 8, heat: 30, threshold: 70, bend: 0.3, linkedPlatformIndex: 2, linkedLatchIndex: 1 }
 ];
 
 // Game objects: Circuit latches
@@ -328,6 +335,8 @@ function updateBimetallicSystem(dt) {
             latch.flashTimer = Math.max(0, latch.flashTimer - dt);
         }
     }
+
+    levelConfig.completed = circuitLatches.every((latch) => latch.active);
 }
 
 /**
@@ -845,25 +854,48 @@ function renderPlayer() {
 }
 
 /**
- * Draw minimal HUD for jade tablets and bimetallic controls.
+ * Draw minimal HUD for Level 1, jade tablets, and bimetallic controls.
  */
 function renderHUD() {
-    ctx.fillStyle = "rgba(11, 19, 30, 0.7)";
-    ctx.fillRect(16, 16, 220, 36);
+    const activeNodes = circuitLatches.filter((l) => l.active).length;
+
+    ctx.fillStyle = "rgba(11, 19, 30, 0.78)";
+    ctx.fillRect(16, 16, 360, 56);
     ctx.strokeStyle = GAME_CONFIG.jadeDark;
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(16, 16, 220, 36);
+    ctx.strokeRect(16, 16, 360, 56);
 
     ctx.fillStyle = GAME_CONFIG.jadeLight;
     ctx.font = "bold 14px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(`Jade Tablets: ${gameState.jadeTabletsCollected} / ${jadeTablets.length}`, 28, 34);
+    ctx.fillText(`Level ${levelConfig.number}: ${levelConfig.name}`, 28, 34);
+
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "12px system-ui, sans-serif";
+    ctx.fillText(
+        `Tablets: ${gameState.jadeTabletsCollected}/${jadeTablets.length}  |  Nodes Active: ${activeNodes}/${circuitLatches.length}`,
+        28,
+        56
+    );
 
     if (gameState.carriedToken) {
         ctx.fillStyle = "#fde047";
         ctx.font = "bold 12px system-ui, sans-serif";
-        ctx.fillText("Carrying Token [F to Drop]", 250, 34);
+        ctx.fillText("Carrying Token [F to Drop]", 392, 34);
+    }
+
+    if (levelConfig.completed) {
+        ctx.fillStyle = "rgba(11, 19, 30, 0.85)";
+        ctx.fillRect(GAME_CONFIG.width / 2 - 200, 90, 400, 48);
+        ctx.strokeStyle = GAME_CONFIG.circuitGlow;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(GAME_CONFIG.width / 2 - 200, 90, 400, 48);
+
+        ctx.fillStyle = GAME_CONFIG.circuitGlow;
+        ctx.font = "bold 16px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Two-Node Bimetallic Assembly Activated!", GAME_CONFIG.width / 2, 114);
     }
 }
 
