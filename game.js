@@ -5,10 +5,17 @@ const ctx = canvas.getContext("2d");
 const GAME_CONFIG = {
     width: canvas.width,
     height: canvas.height,
-    backgroundColor: "#181825",
-    gridColor: "rgba(255, 255, 255, 0.03)",
-    platformColor: "#313244",
-    platformTopColor: "#89b4fa"
+    skyTop: "#0b131e",
+    skyBottom: "#172a3a",
+    stoneBase: "#3b4252",
+    stoneDark: "#2e3440",
+    stoneLight: "#4c566a",
+    jadeMain: "#2ec4b6",
+    jadeDark: "#1b7a72",
+    jadeLight: "#7bf1a8",
+    thermalGlow: "#ff9f1c",
+    thermalCore: "#ff5400",
+    circuitGlow: "#00f5d4"
 };
 
 // Single-screen 2D platformer layout
@@ -29,6 +36,7 @@ const platforms = [
 
 const gameState = {
     lastTime: 0,
+    elapsedTime: 0,
     isRunning: false,
     keys: {}
 };
@@ -47,45 +55,223 @@ window.addEventListener("keyup", (event) => {
  * @param {number} deltaTime - Time elapsed since last frame in seconds.
  */
 function update(deltaTime) {
-    // Phase 1: Game update logic will be added in future phases
+    gameState.elapsedTime += deltaTime;
 }
 
 /**
- * Draw subtle background grid for spatial reference.
+ * Draw twilight sky and distant imperial terrace silhouettes.
  */
 function renderBackground() {
-    ctx.fillStyle = GAME_CONFIG.backgroundColor;
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, GAME_CONFIG.height);
+    skyGrad.addColorStop(0, GAME_CONFIG.skyTop);
+    skyGrad.addColorStop(1, GAME_CONFIG.skyBottom);
+    ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
 
-    ctx.strokeStyle = GAME_CONFIG.gridColor;
-    ctx.lineWidth = 1;
-    const gridSize = 40;
+    // Distant misty mountains & pagoda silhouettes
+    ctx.fillStyle = "rgba(15, 28, 42, 0.7)";
+    ctx.beginPath();
+    ctx.moveTo(0, 500);
+    ctx.lineTo(0, 320);
+    ctx.lineTo(140, 260);
+    ctx.lineTo(280, 340);
+    ctx.lineTo(480, 230);
+    ctx.lineTo(680, 330);
+    ctx.lineTo(840, 250);
+    ctx.lineTo(960, 310);
+    ctx.lineTo(960, 500);
+    ctx.closePath();
+    ctx.fill();
+}
 
-    for (let x = gridSize; x < GAME_CONFIG.width; x += gridSize) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, GAME_CONFIG.height);
-        ctx.stroke();
-    }
+/**
+ * Draw glowing bimetallic circuit traces and nodes in the background.
+ */
+function renderCircuitStructures() {
+    const pulse = 0.55 + 0.35 * Math.sin(gameState.elapsedTime * 2.5);
+    ctx.strokeStyle = `rgba(0, 245, 212, ${pulse * 0.45})`;
+    ctx.fillStyle = `rgba(0, 245, 212, ${pulse * 0.8})`;
+    ctx.lineWidth = 2;
 
-    for (let y = gridSize; y < GAME_CONFIG.height; y += gridSize) {
+    const traces = [
+        [[120, 500], [120, 440], [170, 440], [170, 400]],
+        [[840, 500], [840, 440], [790, 440], [790, 400]],
+        [[480, 500], [480, 360], [420, 360], [420, 320]],
+        [[480, 320], [480, 180], [450, 180], [450, 130]],
+        [[220, 220], [220, 160], [340, 160], [340, 130]]
+    ];
+
+    for (const path of traces) {
         ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(GAME_CONFIG.width, y);
+        ctx.moveTo(path[0][0], path[0][1]);
+        for (let i = 1; i < path.length; i++) {
+            ctx.lineTo(path[i][0], path[i][1]);
+        }
         ctx.stroke();
+
+        // Circuit nodes at endpoints
+        const end = path[path.length - 1];
+        ctx.beginPath();
+        ctx.arc(end[0], end[1], 4, 0, Math.PI * 2);
+        ctx.fill();
     }
 }
 
 /**
- * Draw all platforms in the single-screen layout.
+ * Draw decorative carved stone pillars with jade rings.
+ */
+function renderDecorativePillars() {
+    const pillarXs = [60, 310, 620, 880];
+    for (const x of pillarXs) {
+        // Main stone shaft
+        ctx.fillStyle = GAME_CONFIG.stoneDark;
+        ctx.fillRect(x, 120, 24, 380);
+        ctx.fillStyle = GAME_CONFIG.stoneLight;
+        ctx.fillRect(x + 4, 120, 6, 380);
+
+        // Jade bands
+        ctx.fillStyle = GAME_CONFIG.jadeDark;
+        ctx.fillRect(x - 2, 160, 28, 8);
+        ctx.fillRect(x - 2, 340, 28, 8);
+        ctx.fillRect(x - 4, 488, 32, 12);
+    }
+}
+
+/**
+ * Draw thermal chambers with warm glow and rising heat particles.
+ */
+function renderThermalChambers() {
+    const chambers = [
+        { x: 250, y: 452, w: 64, h: 48 },
+        { x: 646, y: 452, w: 64, h: 48 }
+    ];
+
+    for (const c of chambers) {
+        // Stone housing
+        ctx.fillStyle = GAME_CONFIG.stoneDark;
+        ctx.fillRect(c.x, c.y, c.w, c.h);
+        ctx.strokeStyle = GAME_CONFIG.jadeDark;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(c.x, c.y, c.w, c.h);
+
+        // Glowing thermal core
+        const glow = 0.6 + 0.3 * Math.sin(gameState.elapsedTime * 4 + c.x);
+        const grad = ctx.createRadialGradient(
+            c.x + c.w / 2, c.y + c.h / 2, 4,
+            c.x + c.w / 2, c.y + c.h / 2, 32
+        );
+        grad.addColorStop(0, `rgba(255, 159, 28, ${glow})`);
+        grad.addColorStop(1, "rgba(255, 84, 0, 0)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(c.x + 6, c.y + 6, c.w - 12, c.h - 12);
+
+        // Chamber grate bars
+        ctx.fillStyle = "#1e222a";
+        for (let gx = c.x + 12; gx < c.x + c.w - 8; gx += 12) {
+            ctx.fillRect(gx, c.y + 8, 4, c.h - 14);
+        }
+
+        // Rising steam/heat wisps
+        ctx.fillStyle = "rgba(255, 190, 110, 0.25)";
+        for (let i = 0; i < 3; i++) {
+            const offset = ((gameState.elapsedTime * 28 + i * 18) % 45);
+            const wx = c.x + 16 + i * 16 + Math.sin(gameState.elapsedTime * 3 + i) * 4;
+            const wy = c.y - offset;
+            ctx.beginPath();
+            ctx.arc(wx, wy, 4 - offset * 0.05, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+}
+
+/**
+ * Draw imperial jade structures (archway & pagoda eaves).
+ */
+function renderJadeStructures() {
+    // Upper center jade pavilion roof
+    ctx.fillStyle = GAME_CONFIG.jadeDark;
+    ctx.beginPath();
+    ctx.moveTo(370, 95);
+    ctx.lineTo(480, 55);
+    ctx.lineTo(590, 95);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = GAME_CONFIG.jadeMain;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(360, 96);
+    ctx.quadraticCurveTo(480, 68, 600, 96);
+    ctx.stroke();
+
+    // Jade support struts
+    ctx.fillStyle = GAME_CONFIG.jadeMain;
+    ctx.fillRect(422, 95, 8, 35);
+    ctx.fillRect(530, 95, 8, 35);
+}
+
+/**
+ * Draw imperial garden plants (bamboo stalks and terrace shrubs).
+ */
+function renderGardenPlants() {
+    const bambooClusters = [24, 920];
+    for (const bx of bambooClusters) {
+        ctx.strokeStyle = "#2a9d8f";
+        ctx.lineWidth = 4;
+        for (let i = 0; i < 2; i++) {
+            const x = bx + i * 10;
+            ctx.beginPath();
+            ctx.moveTo(x, 500);
+            ctx.lineTo(x + Math.sin(gameState.elapsedTime + i) * 2, 340);
+            ctx.stroke();
+
+            // Bamboo leaves
+            ctx.fillStyle = "#52b788";
+            ctx.beginPath();
+            ctx.ellipse(x + 6, 370, 8, 3, -0.4, 0, Math.PI * 2);
+            ctx.ellipse(x - 6, 410, 8, 3, 0.4, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    // Terrace shrubs on platforms
+    const shrubs = [
+        { x: 100, y: 400 },
+        { x: 840, y: 400 },
+        { x: 380, y: 320 },
+        { x: 165, y: 220 },
+        { x: 785, y: 220 }
+    ];
+    for (const s of shrubs) {
+        ctx.fillStyle = "#2d6a4f";
+        ctx.beginPath();
+        ctx.arc(s.x, s.y - 6, 10, Math.PI, 0);
+        ctx.arc(s.x + 12, s.y - 5, 8, Math.PI, 0);
+        ctx.fill();
+    }
+}
+
+/**
+ * Draw ancient stone platforms with jade trim and mortar details.
  */
 function renderPlatforms() {
     for (const platform of platforms) {
-        ctx.fillStyle = GAME_CONFIG.platformColor;
+        // Stone body
+        ctx.fillStyle = GAME_CONFIG.stoneBase;
         ctx.fillRect(platform.x, platform.y, platform.width, platform.height);
 
-        // Top surface highlight
-        ctx.fillStyle = GAME_CONFIG.platformTopColor;
+        // Mortar block lines
+        ctx.strokeStyle = GAME_CONFIG.stoneDark;
+        ctx.lineWidth = 1;
+        for (let bx = platform.x + 32; bx < platform.x + platform.width; bx += 32) {
+            ctx.beginPath();
+            ctx.moveTo(bx, platform.y);
+            ctx.lineTo(bx, platform.y + platform.height);
+            ctx.stroke();
+        }
+
+        // Jade top trim
+        ctx.fillStyle = GAME_CONFIG.jadeMain;
         ctx.fillRect(platform.x, platform.y, platform.width, 4);
     }
 }
@@ -95,6 +281,11 @@ function renderPlatforms() {
  */
 function render() {
     renderBackground();
+    renderCircuitStructures();
+    renderDecorativePillars();
+    renderThermalChambers();
+    renderJadeStructures();
+    renderGardenPlants();
     renderPlatforms();
 }
 
