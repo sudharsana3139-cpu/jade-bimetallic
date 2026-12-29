@@ -59,8 +59,8 @@ const thermalStrips = [
 
 // Game objects: Circuit latches
 const circuitLatches = [
-    { x: 160, y: 204, width: 24, height: 16, active: false },
-    { x: 770, y: 204, width: 24, height: 16, active: true }
+    { x: 160, y: 204, width: 24, height: 16, active: false, flashTimer: 0 },
+    { x: 770, y: 204, width: 24, height: 16, active: false, flashTimer: 0 }
 ];
 
 // Game objects: Lightweight tokens
@@ -202,6 +202,39 @@ function updatePlayer(dt) {
     }
 }
 
+let audioCtx = null;
+
+/**
+ * Play synthesized audio feedback for circuit latch activation/deactivation.
+ * @param {boolean} activated
+ */
+function playLatchSound(activated) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!audioCtx) audioCtx = new AudioCtx();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+
+    osc.type = activated ? "sine" : "triangle";
+    osc.frequency.setValueAtTime(activated ? 523.25 : 261.63, now);
+    if (activated) {
+        osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.14);
+    } else {
+        osc.frequency.exponentialRampToValueAtTime(196.0, now + 0.12);
+    }
+
+    gain.gain.setValueAtTime(0.15, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.22);
+}
+
 /**
  * Update jade tablet collection, heat adjustment, and bimetallic strip bending.
  * @param {number} dt - Clamped delta time in seconds.
@@ -254,9 +287,23 @@ function updateBimetallicSystem(dt) {
             }
         }
 
-        // Drive connected circuit latch state based on heat threshold
+        // Drive connected circuit latch state at exact heat threshold (±2°)
         if (strip.linkedLatchIndex !== null && circuitLatches[strip.linkedLatchIndex]) {
-            circuitLatches[strip.linkedLatchIndex].active = strip.heat >= strip.threshold;
+            const latch = circuitLatches[strip.linkedLatchIndex];
+            const isExactThreshold = Math.abs(strip.heat - strip.threshold) <= 2;
+            if (latch.active !== isExactThreshold) {
+                latch.active = isExactThreshold;
+                if (isExactThreshold) {
+                    latch.flashTimer = 0.6;
+                }
+                playLatchSound(isExactThreshold);
+            }
+        }
+    }
+
+    for (const latch of circuitLatches) {
+        if (latch.flashTimer > 0) {
+            latch.flashTimer = Math.max(0, latch.flashTimer - dt);
         }
     }
 }
@@ -583,12 +630,26 @@ function renderThermalStrips() {
 }
 
 /**
- * Draw circuit latches.
+ * Draw circuit latches with activation glow and pulse feedback.
  */
 function renderCircuitLatches() {
     for (const latch of circuitLatches) {
+        if (latch.flashTimer > 0) {
+            const alpha = latch.flashTimer / 0.6;
+            const radius = 16 + (1 - alpha) * 20;
+            ctx.strokeStyle = `rgba(0, 245, 212, ${alpha})`;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(latch.x + latch.width / 2, latch.y + latch.height / 2, radius, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
         ctx.fillStyle = GAME_CONFIG.stoneDark;
         ctx.fillRect(latch.x, latch.y, latch.width, latch.height);
+        ctx.strokeStyle = latch.active ? GAME_CONFIG.circuitGlow : "#475569";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(latch.x, latch.y, latch.width, latch.height);
+
         ctx.fillStyle = latch.active ? GAME_CONFIG.circuitGlow : "#64748b";
         ctx.fillRect(latch.x + (latch.active ? 12 : 4), latch.y + 4, 8, 8);
     }
