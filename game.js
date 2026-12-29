@@ -56,6 +56,13 @@ const windState = {
     direction: 1,  // 1 = right, -1 = left
     intensity: 240
 };
+const exitPortal = {
+    x: 455,
+    y: 82,
+    width: 50,
+    height: 48
+};
+
 const levelConfig = {
     number: 1,
     name: "Imperial Terrace Gardens",
@@ -356,10 +363,11 @@ function updateBimetallicSystem(dt) {
         }
     }
 
-    levelConfig.completed =
-        levelConfig.number === 1
-            ? circuitLatches[0].active && circuitLatches[1].active
-            : circuitLatches.every((latch) => latch.active);
+    const requiredNodes = levelConfig.number === 1 ? 2 : circuitLatches.length;
+    const objectivesComplete = circuitLatches.slice(0, requiredNodes).every((l) => l.active);
+    if (objectivesComplete && rectsOverlap(player, exitPortal)) {
+        levelConfig.completed = true;
+    }
 }
 
 /**
@@ -1056,6 +1064,26 @@ function renderWindGusts() {
 }
 
 /**
+ * Draw the designated exit / completion portal on the upper terrace.
+ */
+function renderExitPortal() {
+    const requiredNodes = levelConfig.number === 1 ? 2 : circuitLatches.length;
+    const unlocked = circuitLatches.slice(0, requiredNodes).every((l) => l.active);
+
+    ctx.fillStyle = unlocked ? "rgba(0, 245, 212, 0.25)" : "rgba(30, 41, 59, 0.5)";
+    ctx.fillRect(exitPortal.x, exitPortal.y, exitPortal.width, exitPortal.height);
+
+    ctx.strokeStyle = unlocked ? GAME_CONFIG.circuitGlow : "#475569";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(exitPortal.x, exitPortal.y, exitPortal.width, exitPortal.height);
+
+    ctx.fillStyle = unlocked ? GAME_CONFIG.circuitGlow : "#64748b";
+    ctx.font = "bold 10px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(unlocked ? "EXIT" : "LOCKED", exitPortal.x + exitPortal.width / 2, exitPortal.y + 26);
+}
+
+/**
  * Draw complete HUD: level progress, tokens, heat/bend status, latches, hazards, and objectives.
  */
 function renderHUD() {
@@ -1101,7 +1129,7 @@ function renderHUD() {
     ctx.fillStyle = remainingObjectives === 0 ? GAME_CONFIG.circuitGlow : "#fde047";
     ctx.fillText(
         remainingObjectives === 0
-            ? "Objectives: All circuit latches activated!"
+            ? "Objectives Complete! Reach the Jade Exit Portal!"
             : `Remaining Objectives: Activate ${remainingObjectives} latch(es)`,
         28,
         72
@@ -1162,7 +1190,7 @@ function renderHUD() {
         ctx.fillStyle = "#ef4444";
         ctx.font = "bold 20px system-ui, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("Stage Overwhelmed by Counterweights!", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 - 10);
+        ctx.fillText("GAME OVER - Stage Overwhelmed!", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 - 10);
 
         ctx.fillStyle = "#e2e8f0";
         ctx.font = "14px system-ui, sans-serif";
@@ -1202,6 +1230,7 @@ function render() {
     renderDecorativePillars();
     renderThermalChambers();
     renderJadeStructures();
+    renderExitPortal();
     renderGardenPlants();
     renderPlatforms();
     renderEnvironmentalObjects();
