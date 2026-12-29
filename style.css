@@ -16,6 +16,8 @@ body {
 }
 
 #game-container {
+    width: 100vw;
+    height: 100vh;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -24,10 +26,13 @@ body {
 
 #gameCanvas {
     background-color: #1e1e2e;
-    border: 2px solid #383854;
-    border-radius: 6px;
+    border: 2px solid #45475a;
+    border-radius: 8px;
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
     display: block;
+    aspect-ratio: 16 / 9;
     max-width: 100%;
+    max-height: 100%;
+    width: auto;
     height: auto;
 }
