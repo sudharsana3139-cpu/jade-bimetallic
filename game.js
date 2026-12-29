@@ -73,7 +73,8 @@ const thermalStrips = [
 // Game objects: Circuit latches
 const circuitLatches = [
     { x: 160, y: 204, width: 24, height: 16, active: false, flashTimer: 0 },
-    { x: 770, y: 204, width: 24, height: 16, active: false, flashTimer: 0 }
+    { x: 770, y: 204, width: 24, height: 16, active: false, flashTimer: 0 },
+    { x: 468, y: 114, width: 24, height: 16, active: false, flashTimer: 0 }
 ];
 
 // Game objects: Lightweight tokens
@@ -352,7 +353,10 @@ function updateBimetallicSystem(dt) {
         }
     }
 
-    levelConfig.completed = circuitLatches.every((latch) => latch.active);
+    levelConfig.completed =
+        levelConfig.number === 1
+            ? circuitLatches[0].active && circuitLatches[1].active
+            : circuitLatches.every((latch) => latch.active);
 }
 
 /**
@@ -455,7 +459,7 @@ function updateTokens(dt) {
 }
 
 /**
- * Switch between Level 1 (guided intro) and Level 2 (hazards + wind gusts).
+ * Switch between Level 1 (2-node intro) and Level 2 (3-node advanced assembly + hazards).
  * @param {number} levelNum
  */
 function loadLevel(levelNum) {
@@ -466,6 +470,27 @@ function loadLevel(levelNum) {
     levelConfig.completed = false;
     windState.state = "calm";
     windState.timer = 2.5;
+
+    thermalStrips.length = 0;
+    if (levelNum === 1) {
+        thermalStrips.push(
+            { x: 262, y: 444, width: 40, height: 8, heat: 30, threshold: 70, bend: 0.3, linkedPlatformIndex: 1, linkedLatchIndex: 0 },
+            { x: 658, y: 444, width: 40, height: 8, heat: 30, threshold: 70, bend: 0.3, linkedPlatformIndex: 2, linkedLatchIndex: 1 }
+        );
+    } else {
+        // Advanced 3-node bimetallic assembly with distinct heat thresholds
+        thermalStrips.push(
+            { x: 262, y: 444, width: 40, height: 8, heat: 20, threshold: 55, bend: 0.2, linkedPlatformIndex: 1, linkedLatchIndex: 0 },
+            { x: 658, y: 444, width: 40, height: 8, heat: 20, threshold: 70, bend: 0.2, linkedPlatformIndex: 2, linkedLatchIndex: 1 },
+            { x: 440, y: 312, width: 40, height: 8, heat: 20, threshold: 85, bend: 0.2, linkedPlatformIndex: 3, linkedLatchIndex: 2 }
+        );
+    }
+
+    for (const latch of circuitLatches) {
+        latch.active = false;
+        latch.flashTimer = 0;
+    }
+
     resetStage();
 }
 
@@ -1031,7 +1056,8 @@ function renderWindGusts() {
  * Draw minimal HUD for Level 1, jade tablets, and bimetallic controls.
  */
 function renderHUD() {
-    const activeNodes = circuitLatches.filter((l) => l.active).length;
+    const requiredNodes = levelConfig.number === 1 ? 2 : circuitLatches.length;
+    const activeNodes = circuitLatches.slice(0, requiredNodes).filter((l) => l.active).length;
 
     ctx.fillStyle = "rgba(11, 19, 30, 0.78)";
     ctx.fillRect(16, 16, 360, 56);
@@ -1048,7 +1074,7 @@ function renderHUD() {
     ctx.fillStyle = "#cbd5e1";
     ctx.font = "12px system-ui, sans-serif";
     ctx.fillText(
-        `Tablets: ${gameState.jadeTabletsCollected}/${jadeTablets.length}  |  Nodes Active: ${activeNodes}/${circuitLatches.length}`,
+        `Tablets: ${gameState.jadeTabletsCollected}/${jadeTablets.length}  |  Nodes Active: ${activeNodes}/${requiredNodes}`,
         28,
         56
     );
