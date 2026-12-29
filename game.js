@@ -44,11 +44,17 @@ const jadeTablets = [
     { x: 471, y: 102, width: 18, height: 24, collected: false }
 ];
 
+const HEAT_CONFIG = {
+    min: 0,
+    max: 100,
+    adjustRate: 45
+};
+
 // Game objects: Bimetallic thermal strips
 const thermalStrips = [
-    { x: 262, y: 444, width: 40, height: 8, heated: true, bend: 1, linkedPlatformIndex: 1, linkedLatchIndex: 0 },
-    { x: 658, y: 444, width: 40, height: 8, heated: true, bend: 1, linkedPlatformIndex: 2, linkedLatchIndex: 1 },
-    { x: 440, y: 312, width: 40, height: 8, heated: false, bend: 0, linkedPlatformIndex: 3, linkedLatchIndex: null }
+    { x: 262, y: 444, width: 40, height: 8, heat: 80, threshold: 70, bend: 0.8, linkedPlatformIndex: 1, linkedLatchIndex: 0 },
+    { x: 658, y: 444, width: 40, height: 8, heat: 80, threshold: 70, bend: 0.8, linkedPlatformIndex: 2, linkedLatchIndex: 1 },
+    { x: 440, y: 312, width: 40, height: 8, heat: 20, threshold: 75, bend: 0.2, linkedPlatformIndex: 3, linkedLatchIndex: null }
 ];
 
 // Game objects: Circuit latches
@@ -104,9 +110,6 @@ const gameState = {
 
 // Input listeners
 window.addEventListener("keydown", (event) => {
-    if (event.code === "KeyE" && !event.repeat) {
-        toggleNearbyThermalStrip();
-    }
     gameState.keys[event.code] = true;
 });
 
@@ -200,25 +203,7 @@ function updatePlayer(dt) {
 }
 
 /**
- * Toggle the heated/bending state of a nearby thermal strip.
- */
-function toggleNearbyThermalStrip() {
-    const px = player.x + player.width / 2;
-    const py = player.y + player.height / 2;
-
-    for (const strip of thermalStrips) {
-        const sx = strip.x + strip.width / 2;
-        const sy = strip.y + strip.height / 2;
-        const dist = Math.hypot(px - sx, py - sy);
-        if (dist <= 64) {
-            strip.heated = !strip.heated;
-            break;
-        }
-    }
-}
-
-/**
- * Update jade tablet collection and bimetallic strip bending.
+ * Update jade tablet collection, heat adjustment, and bimetallic strip bending.
  * @param {number} dt - Clamped delta time in seconds.
  */
 function updateBimetallicSystem(dt) {
@@ -229,9 +214,27 @@ function updateBimetallicSystem(dt) {
         }
     }
 
+    const px = player.x + player.width / 2;
+    const py = player.y + player.height / 2;
+    const heatUp = gameState.keys["KeyE"];
+    const coolDown = gameState.keys["KeyQ"];
+
     for (const strip of thermalStrips) {
-        const targetBend = strip.heated ? 1 : 0;
-        strip.bend += (targetBend - strip.bend) * Math.min(1, dt * 6);
+        const sx = strip.x + strip.width / 2;
+        const sy = strip.y + strip.height / 2;
+        const isNearby = Math.hypot(px - sx, py - sy) <= 64;
+
+        if (isNearby) {
+            if (heatUp) {
+                strip.heat = Math.min(HEAT_CONFIG.max, strip.heat + HEAT_CONFIG.adjustRate * dt);
+            }
+            if (coolDown) {
+                strip.heat = Math.max(HEAT_CONFIG.min, strip.heat - HEAT_CONFIG.adjustRate * dt);
+            }
+        }
+
+        const targetBend = (strip.heat - HEAT_CONFIG.min) / (HEAT_CONFIG.max - HEAT_CONFIG.min);
+        strip.bend += (targetBend - strip.bend) * Math.min(1, dt * 8);
 
         // Drive connected platform position
         if (strip.linkedPlatformIndex !== null && platforms[strip.linkedPlatformIndex]) {
@@ -251,9 +254,9 @@ function updateBimetallicSystem(dt) {
             }
         }
 
-        // Drive connected circuit latch state
+        // Drive connected circuit latch state based on heat threshold
         if (strip.linkedLatchIndex !== null && circuitLatches[strip.linkedLatchIndex]) {
-            circuitLatches[strip.linkedLatchIndex].active = strip.bend > 0.6;
+            circuitLatches[strip.linkedLatchIndex].active = strip.heat >= strip.threshold;
         }
     }
 }
@@ -531,9 +534,10 @@ function renderThermalStrips() {
     for (const strip of thermalStrips) {
         const curve = strip.bend * 16;
         const midX = strip.x + strip.width / 2;
+        const thresholdReached = strip.heat >= strip.threshold;
 
-        // Top metal layer (expands/glows when heated)
-        ctx.strokeStyle = strip.heated ? GAME_CONFIG.thermalGlow : "#94a3b8";
+        // Top metal layer (expands/glows when threshold is reached)
+        ctx.strokeStyle = thresholdReached ? GAME_CONFIG.thermalGlow : "#94a3b8";
         ctx.lineWidth = 4;
         ctx.beginPath();
         ctx.moveTo(strip.x, strip.y + 2);
@@ -548,13 +552,32 @@ function renderThermalStrips() {
         ctx.quadraticCurveTo(midX, strip.y + 6 - curve, strip.x + strip.width, strip.y + 6);
         ctx.stroke();
 
-        // Interaction prompt when player is nearby
+        // Interaction prompt & heat gauge when player is nearby
         const dist = Math.hypot(px - midX, py - (strip.y + 4));
         if (dist <= 64) {
+            const barW = 56;
+            const barH = 6;
+            const barX = midX - barW / 2;
+            const barY = strip.y - 26 - curve * 0.5;
+
+            // Gauge background (min to max)
+            ctx.fillStyle = "rgba(11, 19, 30, 0.85)";
+            ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+
+            // Current heat fill
+            const fillRatio = (strip.heat - HEAT_CONFIG.min) / (HEAT_CONFIG.max - HEAT_CONFIG.min);
+            ctx.fillStyle = thresholdReached ? GAME_CONFIG.jadeLight : GAME_CONFIG.thermalGlow;
+            ctx.fillRect(barX, barY, barW * fillRatio, barH);
+
+            // Threshold marker
+            const threshX = barX + barW * ((strip.threshold - HEAT_CONFIG.min) / (HEAT_CONFIG.max - HEAT_CONFIG.min));
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(threshX - 1, barY - 2, 2, barH + 4);
+
             ctx.fillStyle = "#f8fafc";
-            ctx.font = "bold 12px system-ui, sans-serif";
+            ctx.font = "bold 11px system-ui, sans-serif";
             ctx.textAlign = "center";
-            ctx.fillText("[E] Bend", midX, strip.y - 18 - curve * 0.5);
+            ctx.fillText(`[E/Q] ${Math.round(strip.heat)}/${strip.threshold}°`, midX, barY - 10);
         }
     }
 }
