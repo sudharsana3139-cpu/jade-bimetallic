@@ -46,9 +46,9 @@ const jadeTablets = [
 
 // Game objects: Bimetallic thermal strips
 const thermalStrips = [
-    { x: 262, y: 444, width: 40, height: 8, heated: true, bend: 1 },
-    { x: 658, y: 444, width: 40, height: 8, heated: true, bend: 1 },
-    { x: 440, y: 312, width: 40, height: 8, heated: false, bend: 0 }
+    { x: 262, y: 444, width: 40, height: 8, heated: true, bend: 1, linkedPlatformIndex: 1, linkedLatchIndex: 0 },
+    { x: 658, y: 444, width: 40, height: 8, heated: true, bend: 1, linkedPlatformIndex: 2, linkedLatchIndex: 1 },
+    { x: 440, y: 312, width: 40, height: 8, heated: false, bend: 0, linkedPlatformIndex: 3, linkedLatchIndex: null }
 ];
 
 // Game objects: Circuit latches
@@ -81,17 +81,17 @@ const environmentalObjects = [
 // Single-screen 2D platformer layout
 const platforms = [
     // Ground floor
-    { x: 0, y: 500, width: 960, height: 40 },
-    // Lower-left and lower-right platforms
-    { x: 80, y: 400, width: 180, height: 20 },
-    { x: 700, y: 400, width: 180, height: 20 },
-    // Mid-screen central platform
-    { x: 360, y: 320, width: 240, height: 20 },
+    { x: 0, y: 500, baseY: 500, width: 960, height: 40, lift: 0 },
+    // Lower-left and lower-right platforms (bend-driven)
+    { x: 80, y: 400, baseY: 400, width: 180, height: 20, lift: 40 },
+    { x: 700, y: 400, baseY: 400, width: 180, height: 20, lift: 40 },
+    // Mid-screen central platform (bend-driven)
+    { x: 360, y: 320, baseY: 320, width: 240, height: 20, lift: 50 },
     // Upper-left and upper-right platforms
-    { x: 140, y: 220, width: 160, height: 20 },
-    { x: 660, y: 220, width: 160, height: 20 },
+    { x: 140, y: 220, baseY: 220, width: 160, height: 20, lift: 0 },
+    { x: 660, y: 220, baseY: 220, width: 160, height: 20, lift: 0 },
     // High center platform
-    { x: 410, y: 130, width: 140, height: 20 }
+    { x: 410, y: 130, baseY: 130, width: 140, height: 20, lift: 0 }
 ];
 
 const gameState = {
@@ -232,6 +232,29 @@ function updateBimetallicSystem(dt) {
     for (const strip of thermalStrips) {
         const targetBend = strip.heated ? 1 : 0;
         strip.bend += (targetBend - strip.bend) * Math.min(1, dt * 6);
+
+        // Drive connected platform position
+        if (strip.linkedPlatformIndex !== null && platforms[strip.linkedPlatformIndex]) {
+            const plat = platforms[strip.linkedPlatformIndex];
+            const prevY = plat.y;
+            plat.y = plat.baseY - strip.bend * plat.lift;
+            const dy = plat.y - prevY;
+
+            // Carry player if standing on this platform
+            if (
+                player.isGrounded &&
+                player.x + player.width > plat.x &&
+                player.x < plat.x + plat.width &&
+                Math.abs(player.y + player.height - prevY) <= 4
+            ) {
+                player.y += dy;
+            }
+        }
+
+        // Drive connected circuit latch state
+        if (strip.linkedLatchIndex !== null && circuitLatches[strip.linkedLatchIndex]) {
+            circuitLatches[strip.linkedLatchIndex].active = strip.bend > 0.6;
+        }
     }
 }
 
