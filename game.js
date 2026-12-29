@@ -46,9 +46,9 @@ const jadeTablets = [
 
 // Game objects: Bimetallic thermal strips
 const thermalStrips = [
-    { x: 262, y: 444, width: 40, height: 8, heated: true },
-    { x: 658, y: 444, width: 40, height: 8, heated: true },
-    { x: 440, y: 312, width: 40, height: 8, heated: false }
+    { x: 262, y: 444, width: 40, height: 8, heated: true, bend: 1 },
+    { x: 658, y: 444, width: 40, height: 8, heated: true, bend: 1 },
+    { x: 440, y: 312, width: 40, height: 8, heated: false, bend: 0 }
 ];
 
 // Game objects: Circuit latches
@@ -98,11 +98,15 @@ const gameState = {
     lastTime: 0,
     elapsedTime: 0,
     isRunning: false,
-    keys: {}
+    keys: {},
+    jadeTabletsCollected: 0
 };
 
 // Input listeners
 window.addEventListener("keydown", (event) => {
+    if (event.code === "KeyE" && !event.repeat) {
+        toggleNearbyThermalStrip();
+    }
     gameState.keys[event.code] = true;
 });
 
@@ -195,10 +199,47 @@ function updatePlayer(dt) {
     }
 }
 
+/**
+ * Toggle the heated/bending state of a nearby thermal strip.
+ */
+function toggleNearbyThermalStrip() {
+    const px = player.x + player.width / 2;
+    const py = player.y + player.height / 2;
+
+    for (const strip of thermalStrips) {
+        const sx = strip.x + strip.width / 2;
+        const sy = strip.y + strip.height / 2;
+        const dist = Math.hypot(px - sx, py - sy);
+        if (dist <= 64) {
+            strip.heated = !strip.heated;
+            break;
+        }
+    }
+}
+
+/**
+ * Update jade tablet collection and bimetallic strip bending.
+ * @param {number} dt - Clamped delta time in seconds.
+ */
+function updateBimetallicSystem(dt) {
+    for (const tablet of jadeTablets) {
+        if (!tablet.collected && rectsOverlap(player, tablet)) {
+            tablet.collected = true;
+            gameState.jadeTabletsCollected += 1;
+        }
+    }
+
+    for (const strip of thermalStrips) {
+        const targetBend = strip.heated ? 1 : 0;
+        strip.bend += (targetBend - strip.bend) * Math.min(1, dt * 6);
+    }
+}
+
 function update(deltaTime) {
     const dt = Math.min(deltaTime, 0.05);
     gameState.elapsedTime += dt;
     updatePlayer(dt);
+    updateBimetallicSystem(dt);
 }
 
 /**
@@ -458,14 +499,40 @@ function renderJadeTablets() {
 }
 
 /**
- * Draw bimetallic thermal strips.
+ * Draw bimetallic thermal strips with smooth bending animation.
  */
 function renderThermalStrips() {
+    const px = player.x + player.width / 2;
+    const py = player.y + player.height / 2;
+
     for (const strip of thermalStrips) {
-        ctx.fillStyle = strip.heated ? GAME_CONFIG.thermalGlow : "#94a3b8";
-        ctx.fillRect(strip.x, strip.y, strip.width, strip.height / 2);
-        ctx.fillStyle = "#d97706";
-        ctx.fillRect(strip.x, strip.y + strip.height / 2, strip.width, strip.height / 2);
+        const curve = strip.bend * 16;
+        const midX = strip.x + strip.width / 2;
+
+        // Top metal layer (expands/glows when heated)
+        ctx.strokeStyle = strip.heated ? GAME_CONFIG.thermalGlow : "#94a3b8";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(strip.x, strip.y + 2);
+        ctx.quadraticCurveTo(midX, strip.y + 2 - curve, strip.x + strip.width, strip.y + 2);
+        ctx.stroke();
+
+        // Bottom jade-brass layer
+        ctx.strokeStyle = "#d97706";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(strip.x, strip.y + 6);
+        ctx.quadraticCurveTo(midX, strip.y + 6 - curve, strip.x + strip.width, strip.y + 6);
+        ctx.stroke();
+
+        // Interaction prompt when player is nearby
+        const dist = Math.hypot(px - midX, py - (strip.y + 4));
+        if (dist <= 64) {
+            ctx.fillStyle = "#f8fafc";
+            ctx.font = "bold 12px system-ui, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("[E] Bend", midX, strip.y - 18 - curve * 0.5);
+        }
     }
 }
 
@@ -540,6 +607,23 @@ function renderPlayer() {
 }
 
 /**
+ * Draw minimal HUD for jade tablets and bimetallic controls.
+ */
+function renderHUD() {
+    ctx.fillStyle = "rgba(11, 19, 30, 0.7)";
+    ctx.fillRect(16, 16, 220, 36);
+    ctx.strokeStyle = GAME_CONFIG.jadeDark;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(16, 16, 220, 36);
+
+    ctx.fillStyle = GAME_CONFIG.jadeLight;
+    ctx.font = "bold 14px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`Jade Tablets: ${gameState.jadeTabletsCollected} / ${jadeTablets.length}`, 28, 34);
+}
+
+/**
  * Render the game frame.
  */
 function render() {
@@ -557,6 +641,7 @@ function render() {
     renderJadeTablets();
     renderLightweightTokens();
     renderPlayer();
+    renderHUD();
 }
 
 /**
