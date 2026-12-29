@@ -65,10 +65,10 @@ const circuitLatches = [
 
 // Game objects: Lightweight tokens
 const lightweightTokens = [
-    { x: 200, y: 360, radius: 8, collected: false },
-    { x: 760, y: 360, radius: 8, collected: false },
-    { x: 220, y: 180, radius: 8, collected: false },
-    { x: 740, y: 180, radius: 8, collected: false }
+    { x: 200, y: 360, vx: 0, vy: 0, radius: 8, isGrounded: false, carried: false },
+    { x: 760, y: 360, vx: 0, vy: 0, radius: 8, isGrounded: false, carried: false },
+    { x: 220, y: 180, vx: 0, vy: 0, radius: 8, isGrounded: false, carried: false },
+    { x: 740, y: 180, vx: 0, vy: 0, radius: 8, isGrounded: false, carried: false }
 ];
 
 // Game objects: Stone counterweights
@@ -105,11 +105,15 @@ const gameState = {
     elapsedTime: 0,
     isRunning: false,
     keys: {},
-    jadeTabletsCollected: 0
+    jadeTabletsCollected: 0,
+    carriedToken: null
 };
 
 // Input listeners
 window.addEventListener("keydown", (event) => {
+    if (event.code === "KeyF" && !event.repeat) {
+        handleTokenInteraction();
+    }
     gameState.keys[event.code] = true;
 });
 
@@ -308,11 +312,111 @@ function updateBimetallicSystem(dt) {
     }
 }
 
+/**
+ * Pick up a nearby lightweight token or toss the currently carried token.
+ */
+function handleTokenInteraction() {
+    if (gameState.carriedToken) {
+        const token = gameState.carriedToken;
+        token.carried = false;
+        token.vx = player.facing * 180 + player.vx * 0.4;
+        token.vy = -180;
+        token.isGrounded = false;
+        gameState.carriedToken = null;
+        return;
+    }
+
+    const px = player.x + player.width / 2;
+    const py = player.y + player.height / 2;
+
+    for (const token of lightweightTokens) {
+        const dist = Math.hypot(px - token.x, py - token.y);
+        if (dist <= 48) {
+            token.carried = true;
+            token.vx = 0;
+            token.vy = 0;
+            gameState.carriedToken = token;
+            break;
+        }
+    }
+}
+
+/**
+ * Update lightweight tokens: carrying, gravity, thermal updrafts, and platform collisions.
+ * @param {number} dt - Clamped delta time in seconds.
+ */
+function updateTokens(dt) {
+    const updraftZones = [
+        { x: 250, width: 64, topY: 160, bottomY: 460 },
+        { x: 646, width: 64, topY: 160, bottomY: 460 }
+    ];
+
+    for (const token of lightweightTokens) {
+        if (token.carried) {
+            token.x = player.x + player.width / 2 + player.facing * 16;
+            token.y = player.y + 8;
+            continue;
+        }
+
+        // Light gravity
+        token.vy += PHYSICS.gravity * 0.45 * dt;
+
+        // Environmental force: thermal chamber updrafts lift lightweight tokens
+        for (const zone of updraftZones) {
+            if (
+                token.x >= zone.x &&
+                token.x <= zone.x + zone.width &&
+                token.y >= zone.topY &&
+                token.y <= zone.bottomY
+            ) {
+                token.vy -= 820 * dt;
+            }
+        }
+
+        token.vy = Math.max(-280, Math.min(token.vy, 400));
+
+        // Horizontal movement & damping
+        token.x += token.vx * dt;
+        token.vx *= token.isGrounded ? 0.85 : 0.98;
+
+        if (token.x - token.radius < 0) {
+            token.x = token.radius;
+            token.vx *= -0.5;
+        } else if (token.x + token.radius > GAME_CONFIG.width) {
+            token.x = GAME_CONFIG.width - token.radius;
+            token.vx *= -0.5;
+        }
+
+        // Vertical movement & platform landing
+        token.y += token.vy * dt;
+        token.isGrounded = false;
+
+        for (const plat of platforms) {
+            if (
+                token.x + token.radius > plat.x &&
+                token.x - token.radius < plat.x + plat.width &&
+                token.y + token.radius > plat.y &&
+                token.y - token.radius < plat.y + plat.height
+            ) {
+                if (token.vy > 0) {
+                    token.y = plat.y - token.radius;
+                    token.vy = Math.abs(token.vy) > 60 ? -token.vy * 0.35 : 0;
+                    token.isGrounded = true;
+                } else if (token.vy < 0) {
+                    token.y = plat.y + plat.height + token.radius;
+                    token.vy = 0;
+                }
+            }
+        }
+    }
+}
+
 function update(deltaTime) {
     const dt = Math.min(deltaTime, 0.05);
     gameState.elapsedTime += dt;
     updatePlayer(dt);
     updateBimetallicSystem(dt);
+    updateTokens(dt);
 }
 
 /**
@@ -656,12 +760,14 @@ function renderCircuitLatches() {
 }
 
 /**
- * Draw lightweight tokens.
+ * Draw lightweight tokens with pickup prompt.
  */
 function renderLightweightTokens() {
     const pulse = 1 + 0.1 * Math.sin(gameState.elapsedTime * 4);
+    const px = player.x + player.width / 2;
+    const py = player.y + player.height / 2;
+
     for (const token of lightweightTokens) {
-        if (token.collected) continue;
         ctx.fillStyle = "#fde047";
         ctx.beginPath();
         ctx.arc(token.x, token.y, token.radius * pulse, 0, Math.PI * 2);
@@ -669,6 +775,13 @@ function renderLightweightTokens() {
         ctx.strokeStyle = "#ca8a04";
         ctx.lineWidth = 2;
         ctx.stroke();
+
+        if (!token.carried && !gameState.carriedToken && Math.hypot(px - token.x, py - token.y) <= 48) {
+            ctx.fillStyle = "#f8fafc";
+            ctx.font = "bold 11px system-ui, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("[F] Carry", token.x, token.y - 16);
+        }
     }
 }
 
@@ -728,6 +841,12 @@ function renderHUD() {
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(`Jade Tablets: ${gameState.jadeTabletsCollected} / ${jadeTablets.length}`, 28, 34);
+
+    if (gameState.carriedToken) {
+        ctx.fillStyle = "#fde047";
+        ctx.font = "bold 12px system-ui, sans-serif";
+        ctx.fillText("Carrying Token [F to Drop]", 250, 34);
+    }
 }
 
 /**
