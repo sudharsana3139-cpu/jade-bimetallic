@@ -138,7 +138,14 @@ function rectsOverlap(a, b) {
 }
 
 /**
- * Update player movement, gravity, jumping, and platform collisions.
+ * Return all solid rectangular obstacles (platforms + stone counterweights).
+ */
+function getSolidObstacles() {
+    return [...platforms, ...stoneCounterweights];
+}
+
+/**
+ * Update player movement, gravity, jumping, and solid collisions.
  * @param {number} dt - Clamped delta time in seconds.
  */
 function updatePlayer(dt) {
@@ -176,12 +183,14 @@ function updatePlayer(dt) {
         player.x = GAME_CONFIG.width - player.width;
     }
 
-    for (const platform of platforms) {
-        if (rectsOverlap(player, platform)) {
+    const solids = getSolidObstacles();
+
+    for (const obstacle of solids) {
+        if (rectsOverlap(player, obstacle)) {
             if (player.vx > 0) {
-                player.x = platform.x - player.width;
+                player.x = obstacle.x - player.width;
             } else if (player.vx < 0) {
-                player.x = platform.x + platform.width;
+                player.x = obstacle.x + obstacle.width;
             }
         }
     }
@@ -190,18 +199,27 @@ function updatePlayer(dt) {
     player.y += player.vy * dt;
     player.isGrounded = false;
 
-    for (const platform of platforms) {
-        if (rectsOverlap(player, platform)) {
+    for (const obstacle of solids) {
+        if (rectsOverlap(player, obstacle)) {
             if (player.vy > 0) {
-                // Landing on top of platform
-                player.y = platform.y - player.height;
+                // Landing on top of obstacle
+                player.y = obstacle.y - player.height;
                 player.vy = 0;
                 player.isGrounded = true;
             } else if (player.vy < 0) {
-                // Hitting underside of platform
-                player.y = platform.y + platform.height;
+                // Hitting underside of obstacle
+                player.y = obstacle.y + obstacle.height;
                 player.vy = 0;
             }
+        }
+    }
+
+    // Allow player to stand on thermal strips
+    for (const strip of thermalStrips) {
+        if (player.vy >= 0 && rectsOverlap(player, strip)) {
+            player.y = strip.y - player.height;
+            player.vy = 0;
+            player.isGrounded = true;
         }
     }
 }
@@ -387,23 +405,23 @@ function updateTokens(dt) {
             token.vx *= -0.5;
         }
 
-        // Vertical movement & platform landing
+        // Vertical movement & solid obstacle landing (platforms + counterweights)
         token.y += token.vy * dt;
         token.isGrounded = false;
 
-        for (const plat of platforms) {
+        for (const obstacle of getSolidObstacles()) {
             if (
-                token.x + token.radius > plat.x &&
-                token.x - token.radius < plat.x + plat.width &&
-                token.y + token.radius > plat.y &&
-                token.y - token.radius < plat.y + plat.height
+                token.x + token.radius > obstacle.x &&
+                token.x - token.radius < obstacle.x + obstacle.width &&
+                token.y + token.radius > obstacle.y &&
+                token.y - token.radius < obstacle.y + obstacle.height
             ) {
                 if (token.vy > 0) {
-                    token.y = plat.y - token.radius;
+                    token.y = obstacle.y - token.radius;
                     token.vy = Math.abs(token.vy) > 60 ? -token.vy * 0.35 : 0;
                     token.isGrounded = true;
                 } else if (token.vy < 0) {
-                    token.y = plat.y + plat.height + token.radius;
+                    token.y = obstacle.y + obstacle.height + token.radius;
                     token.vy = 0;
                 }
             }
