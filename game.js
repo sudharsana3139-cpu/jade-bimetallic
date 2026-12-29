@@ -1056,37 +1056,89 @@ function renderWindGusts() {
 }
 
 /**
- * Draw minimal HUD for Level 1, jade tablets, and bimetallic controls.
+ * Draw complete HUD: level progress, tokens, heat/bend status, latches, hazards, and objectives.
  */
 function renderHUD() {
     const requiredNodes = levelConfig.number === 1 ? 2 : circuitLatches.length;
     const activeNodes = circuitLatches.slice(0, requiredNodes).filter((l) => l.active).length;
+    const remainingObjectives = requiredNodes - activeNodes;
+    const carriedCount = gameState.carriedToken ? 1 : 0;
 
-    ctx.fillStyle = "rgba(11, 19, 30, 0.78)";
-    ctx.fillRect(16, 16, 360, 56);
+    // Find nearest thermal strip for live heat/threshold/bend readout
+    const px = player.x + player.width / 2;
+    const py = player.y + player.height / 2;
+    let nearestStrip = thermalStrips[0];
+    let minDist = Infinity;
+    for (const strip of thermalStrips) {
+        const d = Math.hypot(px - (strip.x + strip.width / 2), py - (strip.y + 4));
+        if (d < minDist) {
+            minDist = d;
+            nearestStrip = strip;
+        }
+    }
+
+    // Top-left: Level progress, tokens, latches, and objectives
+    ctx.fillStyle = "rgba(11, 19, 30, 0.82)";
+    ctx.fillRect(16, 16, 380, 74);
     ctx.strokeStyle = GAME_CONFIG.jadeDark;
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(16, 16, 360, 56);
+    ctx.strokeRect(16, 16, 380, 74);
 
     ctx.fillStyle = GAME_CONFIG.jadeLight;
     ctx.font = "bold 14px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(`Level ${levelConfig.number}: ${levelConfig.name}`, 28, 34);
+    ctx.fillText(`Level ${levelConfig.number}/2: ${levelConfig.name}`, 28, 32);
 
     ctx.fillStyle = "#cbd5e1";
     ctx.font = "12px system-ui, sans-serif";
     ctx.fillText(
-        `Tablets: ${gameState.jadeTabletsCollected}/${jadeTablets.length}  |  Nodes Active: ${activeNodes}/${requiredNodes}`,
+        `Tablets: ${gameState.jadeTabletsCollected}/${jadeTablets.length}  |  Tokens: ${carriedCount}/${lightweightTokens.length}  |  Latches: ${activeNodes}/${requiredNodes}`,
         28,
-        56
+        52
     );
 
-    if (gameState.carriedToken) {
-        ctx.fillStyle = "#fde047";
-        ctx.font = "bold 12px system-ui, sans-serif";
-        ctx.fillText("Carrying Token [F to Drop]", 392, 34);
+    ctx.fillStyle = remainingObjectives === 0 ? GAME_CONFIG.circuitGlow : "#fde047";
+    ctx.fillText(
+        remainingObjectives === 0
+            ? "Objectives: All circuit latches activated!"
+            : `Remaining Objectives: Activate ${remainingObjectives} latch(es)`,
+        28,
+        72
+    );
+
+    // Top-right: Nearest thermal strip heat, threshold, bend, and hazard warnings
+    ctx.fillStyle = "rgba(11, 19, 30, 0.82)";
+    ctx.fillRect(GAME_CONFIG.width - 316, 16, 300, 74);
+    ctx.strokeStyle = GAME_CONFIG.jadeDark;
+    ctx.strokeRect(GAME_CONFIG.width - 316, 16, 300, 74);
+
+    if (nearestStrip) {
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "12px system-ui, sans-serif";
+        ctx.fillText(
+            `Heat: ${Math.round(nearestStrip.heat)}° / Req: ${nearestStrip.threshold}°  |  Bend: ${Math.round(nearestStrip.bend * 100)}%`,
+            GAME_CONFIG.width - 304,
+            34
+        );
     }
+
+    const cwWarning = levelConfig.crackingCounterweights &&
+        stoneCounterweights.some((cw) => cw.state === "warning" || cw.state === "moving");
+    ctx.fillStyle = cwWarning ? "#fb923c" : "#94a3b8";
+    ctx.fillText(
+        `Counterweights: ${cwWarning ? "WARNING - MOVING!" : levelConfig.crackingCounterweights ? "Armed" : "Inactive"}`,
+        GAME_CONFIG.width - 304,
+        54
+    );
+
+    const windText = !levelConfig.windGusts
+        ? "Wind: Calm (Level 1)"
+        : windState.state === "calm"
+        ? "Wind: Calm"
+        : `${windState.state.toUpperCase()} (${windState.direction === 1 ? "→" : "←"} ${Math.round(windState.intensity)})`;
+    ctx.fillStyle = windState.state === "gust" || windState.state === "warning" ? "#38bdf8" : "#94a3b8";
+    ctx.fillText(windText, GAME_CONFIG.width - 304, 74);
 
     // Bottom-left compact controls hint
     ctx.fillStyle = "rgba(11, 19, 30, 0.72)";
