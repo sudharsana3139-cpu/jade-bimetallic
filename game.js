@@ -50,6 +50,12 @@ const HEAT_CONFIG = {
     adjustRate: 45
 };
 
+const windState = {
+    state: "calm", // "calm" | "warning" | "gust"
+    timer: 3.0,
+    direction: 1,  // 1 = right, -1 = left
+    intensity: 240
+};
 const levelConfig = {
     number: 1,
     name: "Imperial Terrace Gardens",
@@ -124,6 +130,12 @@ window.addEventListener("keydown", (event) => {
     }
     if (event.code === "KeyR" && !event.repeat) {
         resetStage();
+    }
+    if (event.code === "Digit1" && !event.repeat) {
+        loadLevel(1);
+    }
+    if (event.code === "Digit2" && !event.repeat) {
+        loadLevel(2);
     }
     gameState.keys[event.code] = true;
 });
@@ -443,6 +455,51 @@ function updateTokens(dt) {
 }
 
 /**
+ * Switch between Level 1 (guided intro) and Level 2 (hazards + wind gusts).
+ * @param {number} levelNum
+ */
+function loadLevel(levelNum) {
+    levelConfig.number = levelNum;
+    levelConfig.name = levelNum === 1 ? "Imperial Terrace Gardens" : "Wind-Swept Upper Terraces";
+    levelConfig.crackingCounterweights = levelNum >= 2;
+    levelConfig.windGusts = levelNum >= 2;
+    levelConfig.completed = false;
+    windState.state = "calm";
+    windState.timer = 2.5;
+    resetStage();
+}
+
+/**
+ * Update periodic wind gusts with timing variations and push lightweight tokens.
+ * @param {number} dt - Clamped delta time in seconds.
+ */
+function updateWindGusts(dt) {
+    if (!levelConfig.windGusts) return;
+
+    windState.timer -= dt;
+
+    if (windState.state === "calm" && windState.timer <= 0) {
+        windState.state = "warning";
+        windState.timer = 1.4;
+        windState.direction = Math.random() < 0.5 ? -1 : 1;
+        windState.intensity = 200 + Math.random() * 140;
+    } else if (windState.state === "warning" && windState.timer <= 0) {
+        windState.state = "gust";
+        windState.timer = 2.0 + Math.random() * 1.5;
+    } else if (windState.state === "gust") {
+        // Push uncarried lightweight tokens off unguarded ledges
+        for (const token of lightweightTokens) {
+            if (!token.carried) {
+                token.vx += windState.direction * windState.intensity * dt;
+            }
+        }
+        if (windState.timer <= 0) {
+            windState.state = "calm";
+            windState.timer = 2.5 + Math.random() * 2.5;
+        }
+    }
+}
+/**
  * Reset player, counterweights, and stage failure state.
  */
 function resetStage() {
@@ -515,6 +572,7 @@ function update(deltaTime) {
     updateBimetallicSystem(dt);
     updateTokens(dt);
     updateCounterweights(dt);
+    updateWindGusts(dt);
 }
 
 /**
@@ -943,6 +1001,33 @@ function renderPlayer() {
 }
 
 /**
+ * Draw wind gust streaks and warning indicators in Level 2+.
+ */
+function renderWindGusts() {
+    if (!levelConfig.windGusts) return;
+
+    if (windState.state === "warning") {
+        const pulse = 0.5 + 0.5 * Math.sin(gameState.elapsedTime * 12);
+        ctx.fillStyle = `rgba(56, 189, 248, ${pulse})`;
+        ctx.font = "bold 14px system-ui, sans-serif";
+        ctx.textAlign = "right";
+        const arrow = windState.direction === 1 ? "WIND INCOMING >>>" : "<<< WIND INCOMING";
+        ctx.fillText(arrow, GAME_CONFIG.width - 24, 34);
+    } else if (windState.state === "gust") {
+        ctx.strokeStyle = "rgba(186, 230, 253, 0.35)";
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 8; i++) {
+            const y = 80 + i * 55;
+            const offset = ((gameState.elapsedTime * 420 * windState.direction + i * 110) % GAME_CONFIG.width + GAME_CONFIG.width) % GAME_CONFIG.width;
+            ctx.beginPath();
+            ctx.moveTo(offset, y);
+            ctx.lineTo(offset + 50 * windState.direction, y);
+            ctx.stroke();
+        }
+    }
+}
+
+/**
  * Draw minimal HUD for Level 1, jade tablets, and bimetallic controls.
  */
 function renderHUD() {
@@ -1021,6 +1106,7 @@ function render() {
     renderJadeTablets();
     renderLightweightTokens();
     renderPlayer();
+    renderWindGusts();
     renderHUD();
 }
 
