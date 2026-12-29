@@ -18,6 +18,13 @@ const GAME_CONFIG = {
     circuitGlow: "#00f5d4"
 };
 
+const PHYSICS = {
+    moveSpeed: 280,
+    jumpForce: -520,
+    gravity: 1350,
+    maxFallSpeed: 750
+};
+
 // Player character
 const player = {
     x: 120,
@@ -107,8 +114,91 @@ window.addEventListener("keyup", (event) => {
  * Update game logic.
  * @param {number} deltaTime - Time elapsed since last frame in seconds.
  */
+/**
+ * Check AABB overlap between two rectangles.
+ */
+function rectsOverlap(a, b) {
+    return (
+        a.x < b.x + b.width &&
+        a.x + a.width > b.x &&
+        a.y < b.y + b.height &&
+        a.y + a.height > b.y
+    );
+}
+
+/**
+ * Update player movement, gravity, jumping, and platform collisions.
+ * @param {number} dt - Clamped delta time in seconds.
+ */
+function updatePlayer(dt) {
+    const moveLeft = gameState.keys["ArrowLeft"] || gameState.keys["KeyA"];
+    const moveRight = gameState.keys["ArrowRight"] || gameState.keys["KeyD"];
+    const jumpPressed =
+        gameState.keys["Space"] ||
+        gameState.keys["ArrowUp"] ||
+        gameState.keys["KeyW"];
+
+    // Horizontal movement
+    if (moveLeft && !moveRight) {
+        player.vx = -PHYSICS.moveSpeed;
+        player.facing = -1;
+    } else if (moveRight && !moveLeft) {
+        player.vx = PHYSICS.moveSpeed;
+        player.facing = 1;
+    } else {
+        player.vx = 0;
+    }
+
+    // Jumping
+    if (jumpPressed && player.isGrounded) {
+        player.vy = PHYSICS.jumpForce;
+        player.isGrounded = false;
+    }
+
+    // Apply gravity
+    player.vy = Math.min(player.vy + PHYSICS.gravity * dt, PHYSICS.maxFallSpeed);
+
+    // Move horizontally and resolve X collisions
+    player.x += player.vx * dt;
+    if (player.x < 0) player.x = 0;
+    if (player.x + player.width > GAME_CONFIG.width) {
+        player.x = GAME_CONFIG.width - player.width;
+    }
+
+    for (const platform of platforms) {
+        if (rectsOverlap(player, platform)) {
+            if (player.vx > 0) {
+                player.x = platform.x - player.width;
+            } else if (player.vx < 0) {
+                player.x = platform.x + platform.width;
+            }
+        }
+    }
+
+    // Move vertically and resolve Y collisions
+    player.y += player.vy * dt;
+    player.isGrounded = false;
+
+    for (const platform of platforms) {
+        if (rectsOverlap(player, platform)) {
+            if (player.vy > 0) {
+                // Landing on top of platform
+                player.y = platform.y - player.height;
+                player.vy = 0;
+                player.isGrounded = true;
+            } else if (player.vy < 0) {
+                // Hitting underside of platform
+                player.y = platform.y + platform.height;
+                player.vy = 0;
+            }
+        }
+    }
+}
+
 function update(deltaTime) {
-    gameState.elapsedTime += deltaTime;
+    const dt = Math.min(deltaTime, 0.05);
+    gameState.elapsedTime += dt;
+    updatePlayer(dt);
 }
 
 /**
