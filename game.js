@@ -125,6 +125,7 @@ const gameState = {
     lastTime: 0,
     elapsedTime: 0,
     isRunning: false,
+    screen: "start", // "start" | "instructions" | "playing" | "paused" | "transition" | "gameover" | "victory"
     keys: {},
     jadeTabletsCollected: 0,
     carriedToken: null,
@@ -133,23 +134,69 @@ const gameState = {
 
 // Input listeners
 window.addEventListener("keydown", (event) => {
-    if (event.code === "KeyF" && !event.repeat) {
-        handleTokenInteraction();
-    }
-    if (event.code === "KeyR" && !event.repeat) {
-        resetStage();
-    }
-    if (event.code === "Digit1" && !event.repeat) {
-        loadLevel(1);
-    }
-    if (event.code === "Digit2" && !event.repeat) {
-        loadLevel(2);
-    }
-    if (event.code === "Enter" && !event.repeat && levelConfig.number === 1 && levelConfig.completed) {
-        loadLevel(2);
+    if (!event.repeat) {
+        handleMenuInput(event.code);
     }
     gameState.keys[event.code] = true;
 });
+
+/**
+ * Handle menu, pause, transition, and instant restart keyboard inputs.
+ * @param {string} code
+ */
+function handleMenuInput(code) {
+    if (gameState.screen === "start") {
+        if (code === "Enter" || code === "Space") {
+            loadLevel(1);
+            gameState.screen = "playing";
+        } else if (code === "KeyI") {
+            gameState.screen = "instructions";
+        }
+        return;
+    }
+
+    if (gameState.screen === "instructions") {
+        if (code === "Escape" || code === "KeyB" || code === "Enter") {
+            gameState.screen = "start";
+        }
+        return;
+    }
+
+    if (gameState.screen === "playing") {
+        if (code === "KeyF") handleTokenInteraction();
+        if (code === "KeyR") resetStage();
+        if (code === "Digit1") loadLevel(1);
+        if (code === "Digit2") loadLevel(2);
+        if (code === "KeyP" || code === "Escape") gameState.screen = "paused";
+        return;
+    }
+
+    if (gameState.screen === "paused") {
+        if (code === "KeyP" || code === "Escape") gameState.screen = "playing";
+        if (code === "KeyR") {
+            resetStage();
+            gameState.screen = "playing";
+        }
+        if (code === "KeyM") gameState.screen = "start";
+        return;
+    }
+
+    if (gameState.screen === "transition") {
+        if (code === "Enter" || code === "Space") {
+            loadLevel(2);
+            gameState.screen = "playing";
+        }
+        return;
+    }
+
+    if (gameState.screen === "gameover" || gameState.screen === "victory") {
+        if (code === "KeyR") {
+            loadLevel(gameState.screen === "victory" ? 1 : levelConfig.number);
+            gameState.screen = "playing";
+        }
+        if (code === "KeyM") gameState.screen = "start";
+    }
+}
 
 window.addEventListener("keyup", (event) => {
     gameState.keys[event.code] = false;
@@ -367,6 +414,7 @@ function updateBimetallicSystem(dt) {
     const objectivesComplete = circuitLatches.slice(0, requiredNodes).every((l) => l.active);
     if (objectivesComplete && rectsOverlap(player, exitPortal)) {
         levelConfig.completed = true;
+        gameState.screen = levelConfig.number === 1 ? "transition" : "victory";
     }
 }
 
@@ -597,11 +645,15 @@ function updateCounterweights(dt) {
     if (totalCracks >= stoneCounterweights.length * 3) {
         gameState.stageOverwhelmed = true;
     }
+
+    if (gameState.stageOverwhelmed) {
+        gameState.screen = "gameover";
+    }
 }
 
 function update(deltaTime) {
     const dt = Math.min(deltaTime, 0.05);
-    if (gameState.stageOverwhelmed) return;
+    if (gameState.screen !== "playing") return;
 
     gameState.elapsedTime += dt;
     updatePlayer(dt);
@@ -1222,6 +1274,103 @@ function renderHUD() {
 }
 
 /**
+ * Draw full-screen menu, pause, transition, game-over, and victory overlays.
+ */
+function renderScreenOverlay() {
+    if (gameState.screen === "playing") return;
+
+    ctx.fillStyle = "rgba(11, 19, 30, 0.88)";
+    ctx.fillRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const cx = GAME_CONFIG.width / 2;
+    const cy = GAME_CONFIG.height / 2;
+
+    if (gameState.screen === "start") {
+        ctx.fillStyle = GAME_CONFIG.jadeLight;
+        ctx.font = "bold 36px system-ui, sans-serif";
+        ctx.fillText("JADE BIMETALLIC", cx, cy - 60);
+
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "16px system-ui, sans-serif";
+        ctx.fillText("Imperial Terrace Gardens", cx, cy - 20);
+
+        ctx.fillStyle = GAME_CONFIG.circuitGlow;
+        ctx.font = "bold 18px system-ui, sans-serif";
+        ctx.fillText("Press [Enter] or [Space] to Start", cx, cy + 36);
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "14px system-ui, sans-serif";
+        ctx.fillText("Press [I] for Instructions", cx, cy + 72);
+    } else if (gameState.screen === "instructions") {
+        ctx.fillStyle = GAME_CONFIG.jadeLight;
+        ctx.font = "bold 28px system-ui, sans-serif";
+        ctx.fillText("Instructions", cx, cy - 110);
+
+        const lines = [
+            "Move: [A / D] or [Left / Right]   |   Jump: [W / Up / Space]",
+            "Heat / Cool Thermal Strips: Hold [E] / [Q] near a strip",
+            "Match each strip's exact heat threshold to activate Circuit Latches",
+            "Carry / Toss Lightweight Tokens: [F]",
+            "Reach the unlocked Jade Exit Portal to clear the level",
+            "Pause: [P] or [Esc]   |   Instant Restart: [R]"
+        ];
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "15px system-ui, sans-serif";
+        lines.forEach((line, i) => ctx.fillText(line, cx, cy - 55 + i * 30));
+
+        ctx.fillStyle = GAME_CONFIG.circuitGlow;
+        ctx.font = "bold 15px system-ui, sans-serif";
+        ctx.fillText("Press [Esc] or [Enter] to Return", cx, cy + 140);
+    } else if (gameState.screen === "paused") {
+        ctx.fillStyle = GAME_CONFIG.jadeLight;
+        ctx.font = "bold 32px system-ui, sans-serif";
+        ctx.fillText("PAUSED", cx, cy - 50);
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "16px system-ui, sans-serif";
+        ctx.fillText("[P / Esc] Resume   |   [R] Instant Restart   |   [M] Main Menu", cx, cy + 15);
+    } else if (gameState.screen === "transition") {
+        ctx.fillStyle = GAME_CONFIG.circuitGlow;
+        ctx.font = "bold 30px system-ui, sans-serif";
+        ctx.fillText("Level 1 Complete!", cx, cy - 45);
+
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "16px system-ui, sans-serif";
+        ctx.fillText("Next: Level 2 - Wind-Swept Upper Terraces", cx, cy);
+
+        ctx.fillStyle = GAME_CONFIG.jadeLight;
+        ctx.font = "bold 16px system-ui, sans-serif";
+        ctx.fillText("Press [Enter] or [Space] to Continue", cx, cy + 48);
+    } else if (gameState.screen === "gameover") {
+        ctx.fillStyle = "#ef4444";
+        ctx.font = "bold 32px system-ui, sans-serif";
+        ctx.fillText("GAME OVER", cx, cy - 45);
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "16px system-ui, sans-serif";
+        ctx.fillText("Cracking stone counterweights overwhelmed the stage.", cx, cy);
+
+        ctx.fillStyle = GAME_CONFIG.jadeLight;
+        ctx.font = "bold 16px system-ui, sans-serif";
+        ctx.fillText("Press [R] for Instant Restart   |   [M] Main Menu", cx, cy + 48);
+    } else if (gameState.screen === "victory") {
+        ctx.fillStyle = GAME_CONFIG.circuitGlow;
+        ctx.font = "bold 32px system-ui, sans-serif";
+        ctx.fillText("VICTORY!", cx, cy - 45);
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "16px system-ui, sans-serif";
+        ctx.fillText("All 3 Bimetallic Nodes Synchronized in the Imperial Terrace Gardens!", cx, cy);
+
+        ctx.fillStyle = GAME_CONFIG.jadeLight;
+        ctx.font = "bold 16px system-ui, sans-serif";
+        ctx.fillText("Press [R] to Play Again   |   [M] Main Menu", cx, cy + 48);
+    }
+}
+
+/**
  * Render the game frame.
  */
 function render() {
@@ -1242,6 +1391,7 @@ function render() {
     renderPlayer();
     renderWindGusts();
     renderHUD();
+    renderScreenOverlay();
 }
 
 /**
