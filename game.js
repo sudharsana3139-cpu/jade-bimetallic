@@ -18,6 +18,59 @@ const GAME_CONFIG = {
     circuitGlow: "#00f5d4"
 };
 
+// Player character
+const player = {
+    x: 120,
+    y: 456,
+    width: 28,
+    height: 44,
+    vx: 0,
+    vy: 0,
+    facing: 1, // 1 = right, -1 = left
+    isGrounded: true
+};
+
+// Game objects: Jade tablets
+const jadeTablets = [
+    { x: 160, y: 372, width: 18, height: 24, collected: false },
+    { x: 471, y: 292, width: 18, height: 24, collected: false },
+    { x: 471, y: 102, width: 18, height: 24, collected: false }
+];
+
+// Game objects: Bimetallic thermal strips
+const thermalStrips = [
+    { x: 262, y: 444, width: 40, height: 8, heated: true },
+    { x: 658, y: 444, width: 40, height: 8, heated: true },
+    { x: 440, y: 312, width: 40, height: 8, heated: false }
+];
+
+// Game objects: Circuit latches
+const circuitLatches = [
+    { x: 160, y: 204, width: 24, height: 16, active: false },
+    { x: 770, y: 204, width: 24, height: 16, active: true }
+];
+
+// Game objects: Lightweight tokens
+const lightweightTokens = [
+    { x: 200, y: 360, radius: 8, collected: false },
+    { x: 760, y: 360, radius: 8, collected: false },
+    { x: 220, y: 180, radius: 8, collected: false },
+    { x: 740, y: 180, radius: 8, collected: false }
+];
+
+// Game objects: Stone counterweights
+const stoneCounterweights = [
+    { x: 540, y: 284, width: 32, height: 36 },
+    { x: 800, y: 464, width: 36, height: 36 }
+];
+
+// Environmental objects (jade lanterns)
+const environmentalObjects = [
+    { type: "lantern", x: 95, y: 374 },
+    { type: "lantern", x: 855, y: 374 },
+    { type: "lantern", x: 375, y: 294 }
+];
+
 // Single-screen 2D platformer layout
 const platforms = [
     // Ground floor
@@ -277,6 +330,126 @@ function renderPlatforms() {
 }
 
 /**
+ * Draw environmental objects (jade lanterns).
+ */
+function renderEnvironmentalObjects() {
+    for (const obj of environmentalObjects) {
+        if (obj.type === "lantern") {
+            ctx.fillStyle = GAME_CONFIG.stoneDark;
+            ctx.fillRect(obj.x - 2, obj.y + 14, 16, 12);
+            ctx.fillStyle = GAME_CONFIG.jadeLight;
+            ctx.fillRect(obj.x, obj.y, 12, 14);
+            ctx.fillStyle = GAME_CONFIG.jadeDark;
+            ctx.fillRect(obj.x - 3, obj.y - 4, 18, 4);
+        }
+    }
+}
+
+/**
+ * Draw jade tablets with glowing inscriptions.
+ */
+function renderJadeTablets() {
+    const bob = Math.sin(gameState.elapsedTime * 3) * 3;
+    for (const tablet of jadeTablets) {
+        if (tablet.collected) continue;
+        const y = tablet.y + bob;
+        ctx.fillStyle = GAME_CONFIG.jadeMain;
+        ctx.fillRect(tablet.x, y, tablet.width, tablet.height);
+        ctx.strokeStyle = GAME_CONFIG.jadeLight;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(tablet.x, y, tablet.width, tablet.height);
+
+        // Glowing glyph line
+        ctx.fillStyle = GAME_CONFIG.jadeLight;
+        ctx.fillRect(tablet.x + 5, y + 6, 8, 2);
+        ctx.fillRect(tablet.x + 5, y + 11, 8, 2);
+        ctx.fillRect(tablet.x + 5, y + 16, 5, 2);
+    }
+}
+
+/**
+ * Draw bimetallic thermal strips.
+ */
+function renderThermalStrips() {
+    for (const strip of thermalStrips) {
+        ctx.fillStyle = strip.heated ? GAME_CONFIG.thermalGlow : "#94a3b8";
+        ctx.fillRect(strip.x, strip.y, strip.width, strip.height / 2);
+        ctx.fillStyle = "#d97706";
+        ctx.fillRect(strip.x, strip.y + strip.height / 2, strip.width, strip.height / 2);
+    }
+}
+
+/**
+ * Draw circuit latches.
+ */
+function renderCircuitLatches() {
+    for (const latch of circuitLatches) {
+        ctx.fillStyle = GAME_CONFIG.stoneDark;
+        ctx.fillRect(latch.x, latch.y, latch.width, latch.height);
+        ctx.fillStyle = latch.active ? GAME_CONFIG.circuitGlow : "#64748b";
+        ctx.fillRect(latch.x + (latch.active ? 12 : 4), latch.y + 4, 8, 8);
+    }
+}
+
+/**
+ * Draw lightweight tokens.
+ */
+function renderLightweightTokens() {
+    const pulse = 1 + 0.1 * Math.sin(gameState.elapsedTime * 4);
+    for (const token of lightweightTokens) {
+        if (token.collected) continue;
+        ctx.fillStyle = "#fde047";
+        ctx.beginPath();
+        ctx.arc(token.x, token.y, token.radius * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#ca8a04";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    }
+}
+
+/**
+ * Draw stone counterweights.
+ */
+function renderStoneCounterweights() {
+    for (const cw of stoneCounterweights) {
+        ctx.fillStyle = GAME_CONFIG.stoneLight;
+        ctx.fillRect(cw.x, cw.y, cw.width, cw.height);
+        ctx.strokeStyle = GAME_CONFIG.stoneDark;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cw.x, cw.y, cw.width, cw.height);
+
+        // Top iron ring
+        ctx.strokeStyle = "#94a3b8";
+        ctx.beginPath();
+        ctx.arc(cw.x + cw.width / 2, cw.y - 3, 5, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+}
+
+/**
+ * Draw the player character.
+ */
+function renderPlayer() {
+    // Body
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fillRect(player.x, player.y + 12, player.width, player.height - 12);
+
+    // Jade tunic trim
+    ctx.fillStyle = GAME_CONFIG.jadeMain;
+    ctx.fillRect(player.x + 2, player.y + 22, player.width - 4, 8);
+
+    // Head
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(player.x + 4, player.y, player.width - 8, 14);
+
+    // Eye / visor indicating facing direction
+    ctx.fillStyle = GAME_CONFIG.circuitGlow;
+    const eyeX = player.facing === 1 ? player.x + 16 : player.x + 6;
+    ctx.fillRect(eyeX, player.y + 5, 6, 4);
+}
+
+/**
  * Render the game frame.
  */
 function render() {
@@ -287,6 +460,13 @@ function render() {
     renderJadeStructures();
     renderGardenPlants();
     renderPlatforms();
+    renderEnvironmentalObjects();
+    renderThermalStrips();
+    renderCircuitLatches();
+    renderStoneCounterweights();
+    renderJadeTablets();
+    renderLightweightTokens();
+    renderPlayer();
 }
 
 /**
